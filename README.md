@@ -142,6 +142,7 @@ Every run writes these to `reports/`:
 | `<test>.html` | Standalone HTML report. Tabs: **API Endpoints** (see below), detailed metrics, run details, checks and groups |
 | `<test>.json` | Raw summary data plus an `endpoints` array (for your own tooling or comparing runs) |
 | `<test>.junit.xml` | Thresholds as JUnit test cases (CI test tabs: GitHub, Jenkins, GitLab) |
+| `<test>.md` | Markdown summary (used as the GitHub Actions job summary) |
 | console | Text summary with checks per group |
 
 ### API Endpoints tab
@@ -178,7 +179,36 @@ Other outputs to look at next: `--out json=...`, `--out csv=...`, Prometheus rem
 
 ## CI
 
-`.github/workflows/k6.yml` starts QuickPizza as a service container, runs the journey (smoke by default; choose another profile through **Run workflow**), and uploads `reports/` as a build artifact. A breached threshold fails the job.
+`.github/workflows/k6.yml` runs the journey against two kinds of target, as parallel jobs:
+
+```
+local:     GitHub runner ──> QuickPizza service container on the same runner (localhost:3333)
+external:  GitHub runner ──internet──> https://<your API> ──> your server
+```
+
+| | `local` | `external` |
+|---|---|---|
+| Use for | Pull requests: isolated, free, affects nothing shared | A deployed environment (staging / pre-prod) |
+| API comes from | `services:` container in the job | URL from config (below) |
+| Runs on | every push / PR, or by hand | every push / PR, or by hand |
+
+**Pointing at your API** (first one set wins):
+1. The `base_url` input under **Actions → k6 performance tests → Run workflow**.
+2. The repository **variable** `K6_BASE_URL` (Settings → Secrets and variables → Actions → *Variables*).
+3. The default: the public demo `https://quickpizza.grafana.com`. Only `smoke` is allowed against it, because it's shared.
+
+The script reads the URL through `-e BASE_URL=...`, so the test code doesn't change between environments.
+
+**Credentials:** store them as repository **secrets** (e.g. `K6_API_TOKEN`), map them to environment variables in the workflow (`API_TOKEN: ${{ secrets.K6_API_TOKEN }}`), and read `__ENV.API_TOKEN` in the script. Never commit them.
+
+**Network:** GitHub-hosted runners are on the public internet. If the API is internal (VPN, private network), use a self-hosted runner inside that network, or allow-list the runners.
+
+**What you get per job:**
+- A pass/fail result. A breached threshold → k6 exit code 99 → the job fails, which can block a merge.
+- A results table on the run page (job summary), generated from `reports/<test>.md`.
+- `reports/` (HTML report, web dashboard, JSON, JUnit) as a downloadable artifact.
+
+Load tests in CI: run `load`/`stress` by hand (or on a schedule) against `local` or your own staging, not on every push.
 
 ## Adapting this to your own API
 

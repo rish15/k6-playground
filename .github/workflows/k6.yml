@@ -1,42 +1,106 @@
 name: k6 performance tests
 
+# Two ways to point k6 at an API:
+#
+#   local     CI runner ──> app started INSIDE the runner (service container) ──> localhost:3333
+#             Good for pull requests: isolated, free, nothing shared is affected.
+#
+#   external  CI runner ──internet──> https://your-api.example.com ──> your server
+#             Tests a deployed environment (staging, pre-prod).
+#             The URL comes from (first one set wins):
+#               1. the "base_url" input when you run the workflow by hand
+#               2. the repository variable K6_BASE_URL (Settings → Secrets and variables → Actions → Variables)
+#               3. the public QuickPizza demo, https://quickpizza.grafana.com
+#             The runner must be able to reach the URL. GitHub-hosted runners are on the public
+#             internet; for an internal API use a self-hosted runner inside your network.
+
 on:
   push:
   pull_request:
   workflow_dispatch:
     inputs:
+      target:
+        description: Where to run against
+        type: choice
+        options: [both, local, external]
+        default: both
+      base_url:
+        description: External API URL (optional, overrides the K6_BASE_URL variable)
+        required: false
       profile:
-        description: Load profile (smoke, load, stress, spike, constant-rate)
+        description: Load profile
+        type: choice
+        options: [smoke, load, stress, spike, constant-rate]
         default: smoke
+
+# A new push to the same branch cancels the previous, still-running test.
+concurrency:
+  group: k6-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   k6:
+    name: k6 (${{ matrix.target }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false # one target failing shouldn't cancel the other
+      matrix:
+        # push / pull_request: both targets. Manual run: what you picked.
+        target: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.target == 'both') && '["local","external"]' || format('["{0}"]', inputs.target)) }}
+
     services:
       quickpizza:
-        image: ghcr.io/grafana/quickpizza-local:latest
+        # Empty image = no service container (the external target doesn't need one).
+        image: ${{ matrix.target == 'local' && 'ghcr.io/grafana/quickpizza-local:latest' || '' }}
         ports:
           - 3333:3333
+
     env:
-      BASE_URL: http://localhost:3333
-      PROFILE: ${{ github.event.inputs.profile || 'smoke' }}
+      BASE_URL: ${{ matrix.target == 'local' && 'http://localhost:3333' || inputs.base_url || vars.K6_BASE_URL || 'https://quickpizza.grafana.com' }}
+      PROFILE: ${{ inputs.profile || 'smoke' }}
+      # Credentials for a real API: store them as repository *secrets*, never in this file.
+      # They reach the script as __ENV.API_TOKEN (k6 passes environment variables through).
+      # API_TOKEN: ${{ secrets.K6_API_TOKEN }}
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: grafana/setup-k6-action@v1
 
-      - name: Wait for API
-        run: for i in $(seq 1 30); do curl -sf $BASE_URL/ready && exit 0; sleep 2; done; exit 1
+      - name: Guard the shared public demo
+        if: contains(env.BASE_URL, 'quickpizza.grafana.com') && env.PROFILE != 'smoke'
+        run: |
+          echo "::error::quickpizza.grafana.com is shared by everyone. Only the smoke profile is allowed against it. Use target=local for load tests."
+          exit 1
 
-      - name: User journey (${{ env.PROFILE }})
+      - name: Wait for API to be ready
+        run: |
+          echo "Target: $BASE_URL"
+          for i in $(seq 1 30); do
+            curl -sf "$BASE_URL/ready" > /dev/null && echo "API is up" && exit 0
+            sleep 2
+          done
+          echo "::error::API at $BASE_URL did not become ready"
+          exit 1
+
+      - name: Run user journey (${{ env.PROFILE }})
         env:
           K6_WEB_DASHBOARD: "true"
-          K6_WEB_DASHBOARD_PORT: "-1"
+          K6_WEB_DASHBOARD_PORT: "-1" # no live server in CI, just export the HTML
           K6_WEB_DASHBOARD_EXPORT: reports/user-journey-${{ env.PROFILE }}-dashboard.html
-        run: k6 run -e BASE_URL=$BASE_URL -e PROFILE=$PROFILE tests/user-journey.js
+          NO_COLOR: "1"
+        # A breached threshold makes k6 exit with code 99, which fails this step and the job.
+        run: k6 run -e BASE_URL="$BASE_URL" -e PROFILE="$PROFILE" tests/user-journey.js
+
+      - name: Publish summary to the run page
+        if: always()
+        run: cat reports/*.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "No summary produced" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: k6-reports
+          name: k6-reports-${{ matrix.target }}-${{ env.PROFILE }}
           path: reports/
