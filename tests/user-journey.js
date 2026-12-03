@@ -20,7 +20,7 @@ import { Trend, Counter, Rate } from 'k6/metrics';
 import * as api from '../lib/api.js';
 import { think, uniqueUsername, json, randomItem } from '../lib/utils.js';
 import { scenarioFor } from '../config/profiles.js';
-import { buildSummary } from '../lib/summary.js';
+import { buildSummary, withEndpointMetrics, endpointMetric } from '../lib/summary.js';
 
 const PROFILE = __ENV.PROFILE || 'smoke';
 
@@ -33,15 +33,18 @@ const pizzaCalories = new Trend('pizza_calories');            // business metric
 export const options = {
   scenarios: scenarioFor(PROFILE),
 
-  thresholds: {
+  // withEndpointMetrics() makes k6 collect numbers for EVERY endpoint in api.ENDPOINTS,
+  // which fills the "API Endpoints" tab in the HTML report (method + path per row).
+  thresholds: withEndpointMetrics(api.ENDPOINTS, {
     // Global SLOs
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(95)<500'],
     checks: ['rate>0.99'],
 
-    // Per-endpoint SLOs, using the `name` tag set in lib/api.js
-    'http_req_duration{name:POST /api/users/token/login}': ['p(95)<300'],
-    'http_req_duration{name:POST /api/pizza}': ['p(95)<800'],
+    // Per-endpoint SLOs. Shown in the "SLOs" column of the API Endpoints tab.
+    // Same as writing 'http_req_duration{method:POST,name:/api/users/token/login}' by hand.
+    [endpointMetric('http_req_duration', api.ENDPOINTS.login)]: ['p(95)<300'],
+    [endpointMetric('http_req_duration', api.ENDPOINTS.recommend)]: ['p(95)<800'],
 
     // Per-step SLOs: k6 tags every request with its group automatically ("::" = nesting)
     'group_duration{group:::04 Get a pizza recommendation}': ['p(95)<1000'],
@@ -49,7 +52,7 @@ export const options = {
     // Journey-level SLOs from the custom metrics
     journey_success: ['rate>0.99'],
     journey_duration: ['p(95)<15000'],
-  },
+  }),
 
   // Extra columns in the summary
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
@@ -170,4 +173,4 @@ function must(res, checks) {
   }
 }
 
-export const handleSummary = buildSummary(`user-journey-${PROFILE}`);
+export const handleSummary = buildSummary(`user-journey-${PROFILE}`, api.ENDPOINTS);

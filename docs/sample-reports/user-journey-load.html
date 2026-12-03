@@ -484,7 +484,7 @@
             <i class="fas fa-globe icon"></i>
             <h4>Total Requests</h4>
             <div class="metric-value">
-              1230
+              1240
               
             </div>
           </div>
@@ -512,7 +512,97 @@
 
         <!-- Tabs Section -->
         <div class="tabs">
-          <input type="radio" name="tabs" id="tabone" checked="checked">
+    <style>
+      .ep-method { color:#fff; font-weight:700; font-size:.75em; padding:3px 8px; border-radius:4px; font-family:monospace; }
+      .ep-slo { display:inline-block; font-size:.8em; padding:2px 6px; border-radius:4px; margin:1px 0; white-space:nowrap; }
+      .ep-slo.ok { background:#d3f9d8; color:#2b8a3e; } .ep-slo.bad { background:#ffe3e3; color:#c92a2a; }
+      .ep-muted { color:#adb5bd; }
+    </style>
+    <input type="radio" name="tabs" id="tabendpoints" checked="checked">
+    <label for="tabendpoints"><i class="fas fa-route"></i> API Endpoints</label>
+    <div class="tab">
+      <h4><i class="fas fa-route"></i> Response times per endpoint (ms)</h4>
+      <table class="pure-table pure-table-striped">
+        <thead><tr>
+          <th>Method</th><th>Path</th><th>Requests</th><th>Failed</th>
+          <th>AVG</th><th>MIN</th><th>MED</th><th>P(90)</th><th>P(95)</th><th>P(99)</th><th>MAX</th><th>SLOs</th>
+        </tr></thead>
+        <tbody><tr>
+        <td><span class="ep-method" style="background:#1971c2">POST</span></td>
+        <td><code>/api/users</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>72.10</td><td>63.67</td><td>71.41</td><td>77.96</td><td>81.85</td><td>90.94</td><td>98.18</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#1971c2">POST</span></td>
+        <td><code>/api/users/token/login</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>72.53</td><td>64.28</td><td>71.18</td><td>79.41</td><td>82.11</td><td>92.04</td><td>143.53</td>
+        <td><span class="ep-slo ok">✓ duration p(95)&lt;300</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#1971c2">POST</span></td>
+        <td><code>/api/users/token/logout</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>0.61</td><td>0.34</td><td>0.54</td><td>0.72</td><td>1.01</td><td>1.90</td><td>3.98</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#2f9e44">GET</span></td>
+        <td><code>/api/doughs</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>0.97</td><td>0.55</td><td>0.92</td><td>1.22</td><td>1.39</td><td>2.22</td><td>2.88</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#2f9e44">GET</span></td>
+        <td><code>/api/tools</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>0.68</td><td>0.39</td><td>0.58</td><td>0.89</td><td>1.24</td><td>2.38</td><td>2.84</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#1971c2">POST</span></td>
+        <td><code>/api/pizza</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>61.63</td><td>6.22</td><td>63.10</td><td>101.37</td><td>105.46</td><td>109.28</td><td>110.86</td>
+        <td><span class="ep-slo ok">✓ duration p(95)&lt;800</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#2f9e44">GET</span></td>
+        <td><code>/api/pizza/{id}</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>2.27</td><td>1.31</td><td>2.13</td><td>2.88</td><td>3.31</td><td>4.15</td><td>4.29</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#1971c2">POST</span></td>
+        <td><code>/api/ratings</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>1.43</td><td>0.83</td><td>1.29</td><td>1.83</td><td>1.98</td><td>2.96</td><td>6.12</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#2f9e44">GET</span></td>
+        <td><code>/api/ratings</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>1.07</td><td>0.53</td><td>1.00</td><td>1.32</td><td>1.43</td><td>2.50</td><td>3.90</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr><tr>
+        <td><span class="ep-method" style="background:#e03131">DELETE</span></td>
+        <td><code>/api/ratings</code></td>
+        <td>124</td>
+        <td class="">0 (0.00%)</td>
+        <td>0.92</td><td>0.52</td><td>0.90</td><td>1.09</td><td>1.19</td><td>2.34</td><td>2.66</td>
+        <td><span class="ep-muted">–</span></td>
+      </tr></tbody>
+      </table>
+    </div>
+    <!-- ---- end tab ---- -->
+  
+          <input type="radio" name="tabs" id="tabone">
           <label for="tabone"><i class="fas fa-microscope"></i> Detailed Metrics</label>
           <div class="tab">
 
@@ -544,38 +634,38 @@
                   <tr>
                     <td><b>group_duration</b></td>
                     
-                      <td class="">24.43</td>
+                      <td class="">24.08</td>
                     
-                      <td class="">0.42</td>
+                      <td class="">0.44</td>
                     
-                      <td class="">2.02</td>
+                      <td class="">2.04</td>
                     
-                      <td class="">116.17</td>
+                      <td class="">144.02</td>
                     
-                      <td class="">75.86</td>
+                      <td class="">73.98</td>
                     
-                      <td class="">82.85</td>
+                      <td class="">80.98</td>
                     
-                      <td class="">103.61</td>
+                      <td class="">102.59</td>
                      
                   </tr>
                   
                   <tr>
                     <td><b>group_duration{group:::04 Get a pizza recommendation}</b></td>
                     
-                      <td class="">61.19</td>
+                      <td class="">61.97</td>
                     
-                      <td class="">7.81</td>
+                      <td class="">6.51</td>
                     
-                      <td class="">64.36</td>
+                      <td class="">63.55</td>
                     
-                      <td class="">107.74</td>
+                      <td class="">111.20</td>
                     
-                      <td class="">98.46</td>
+                      <td class="">101.65</td>
                     
-                      <td class="good">105.26</td>
+                      <td class="good">105.86</td>
                     
-                      <td class="">106.94</td>
+                      <td class="">109.63</td>
                      
                   </tr>
                   
@@ -588,13 +678,13 @@
                     
                       <td class="">0.01</td>
                     
-                      <td class="">0.63</td>
+                      <td class="">2.10</td>
                     
                       <td class="">0.01</td>
                     
                       <td class="">0.01</td>
                     
-                      <td class="">0.05</td>
+                      <td class="">0.04</td>
                      
                   </tr>
                   
@@ -607,7 +697,7 @@
                     
                       <td class="">0.00</td>
                     
-                      <td class="">0.35</td>
+                      <td class="">0.53</td>
                     
                       <td class="">0.00</td>
                     
@@ -620,76 +710,76 @@
                   <tr>
                     <td><b>http_req_duration</b></td>
                     
-                      <td class="">21.75</td>
+                      <td class="">21.42</td>
                     
-                      <td class="">0.33</td>
+                      <td class="">0.34</td>
                     
-                      <td class="">1.26</td>
+                      <td class="">1.24</td>
                     
-                      <td class="">115.99</td>
+                      <td class="">143.53</td>
                     
-                      <td class="">74.82</td>
+                      <td class="">73.17</td>
                     
-                      <td class="good">80.47</td>
+                      <td class="good">79.01</td>
                     
-                      <td class="">101.38</td>
+                      <td class="">101.90</td>
                      
                   </tr>
                   
                   <tr>
-                    <td><b>http_req_duration{name:POST /api/pizza}</b></td>
+                    <td><b>http_req_duration{method:POST,name:/api/pizza}</b></td>
                     
-                      <td class="">60.83</td>
+                      <td class="">61.63</td>
                     
-                      <td class="">7.54</td>
+                      <td class="">6.22</td>
                     
-                      <td class="">63.99</td>
+                      <td class="">63.10</td>
                     
-                      <td class="">107.43</td>
+                      <td class="">110.86</td>
                     
-                      <td class="">98.08</td>
+                      <td class="">101.37</td>
                     
-                      <td class="good">104.88</td>
+                      <td class="good">105.46</td>
                     
-                      <td class="">106.55</td>
+                      <td class="">109.28</td>
                      
                   </tr>
                   
                   <tr>
-                    <td><b>http_req_duration{name:POST /api/users/token/login}</b></td>
+                    <td><b>http_req_duration{method:POST,name:/api/users/token/login}</b></td>
                     
-                      <td class="">74.66</td>
+                      <td class="">72.53</td>
                     
-                      <td class="">67.03</td>
+                      <td class="">64.28</td>
                     
-                      <td class="">72.71</td>
+                      <td class="">71.18</td>
                     
-                      <td class="">115.99</td>
+                      <td class="">143.53</td>
                     
-                      <td class="">82.90</td>
+                      <td class="">79.41</td>
                     
-                      <td class="good">86.95</td>
+                      <td class="good">82.11</td>
                     
-                      <td class="">107.73</td>
+                      <td class="">92.04</td>
                      
                   </tr>
                   
                   <tr>
                     <td><b>http_req_receiving</b></td>
                     
-                      <td class="">0.08</td>
+                      <td class="">0.07</td>
                     
                       <td class="">0.02</td>
                     
                       <td class="">0.07</td>
                     
-                      <td class="">1.70</td>
+                      <td class="">1.58</td>
                     
                       <td class="">0.10</td>
                     
-                      <td class="">0.12</td>
+                      <td class="">0.11</td>
                     
-                      <td class="">0.18</td>
+                      <td class="">0.14</td>
                      
                   </tr>
                   
@@ -702,13 +792,13 @@
                     
                       <td class="">0.03</td>
                     
-                      <td class="">0.42</td>
+                      <td class="">1.68</td>
+                    
+                      <td class="">0.04</td>
                     
                       <td class="">0.05</td>
                     
-                      <td class="">0.06</td>
-                    
-                      <td class="">0.08</td>
+                      <td class="">0.09</td>
                      
                   </tr>
                   
@@ -734,76 +824,76 @@
                   <tr>
                     <td><b>http_req_waiting</b></td>
                     
-                      <td class="">21.64</td>
+                      <td class="">21.31</td>
                     
-                      <td class="">0.27</td>
+                      <td class="">0.29</td>
                     
                       <td class="">1.14</td>
                     
-                      <td class="">115.85</td>
+                      <td class="">143.40</td>
                     
-                      <td class="">74.69</td>
+                      <td class="">73.06</td>
                     
-                      <td class="">80.33</td>
+                      <td class="">78.87</td>
                     
-                      <td class="">101.26</td>
+                      <td class="">101.79</td>
                      
                   </tr>
                   
                   <tr>
                     <td><b>iteration_duration</b></td>
                     
-                      <td class="">7185.89</td>
+                      <td class="">7101.31</td>
                     
-                      <td class="">5305.92</td>
+                      <td class="">5298.08</td>
                     
-                      <td class="">7227.50</td>
+                      <td class="">7125.41</td>
                     
-                      <td class="">8900.82</td>
+                      <td class="">9154.96</td>
                     
-                      <td class="">8107.72</td>
+                      <td class="">8058.85</td>
                     
-                      <td class="">8206.12</td>
+                      <td class="">8273.84</td>
                     
-                      <td class="">8519.85</td>
+                      <td class="">8730.94</td>
                      
                   </tr>
                   
                   <tr>
                     <td><b>journey_duration</b></td>
                     
-                      <td class="">7185.91</td>
+                      <td class="">7101.31</td>
                     
-                      <td class="">5306.00</td>
+                      <td class="">5298.00</td>
                     
-                      <td class="">7227.00</td>
+                      <td class="">7125.50</td>
                     
-                      <td class="">8900.00</td>
+                      <td class="">9155.00</td>
                     
-                      <td class="">8107.60</td>
+                      <td class="">8059.00</td>
                     
-                      <td class="good">8205.70</td>
+                      <td class="good">8273.85</td>
                     
-                      <td class="">8519.94</td>
+                      <td class="">8731.08</td>
                      
                   </tr>
                   
                   <tr>
                     <td><b>pizza_calories</b></td>
                     
-                      <td class="">502.44</td>
+                      <td class="">510.48</td>
                     
                       <td class="">300.00</td>
                     
-                      <td class="">475.00</td>
+                      <td class="">500.00</td>
                     
-                      <td class="">900.00</td>
+                      <td class="">950.00</td>
                     
-                      <td class="">650.00</td>
+                      <td class="">675.00</td>
                     
-                      <td class="">700.00</td>
+                      <td class="">721.25</td>
                     
-                      <td class="">844.50</td>
+                      <td class="">888.50</td>
                      
                   </tr>
                   
@@ -831,7 +921,7 @@
                         class="good"
                         title="Failure rate (for *_failed metrics; aligns with Fail Count)"
                       >0.00%</td>
-                      <td class="">1230.00</td>
+                      <td class="">1240.00</td>
                       <td class="">0.00</td>
                   </tr>
                   
@@ -842,7 +932,7 @@
                         class="good"
                         title="Success rate (aligns with Pass Count)"
                       >100.00%</td>
-                      <td class="">123.00</td>
+                      <td class="">124.00</td>
                       <td class="">0.00</td>
                   </tr>
                   
@@ -865,7 +955,7 @@
                     <td><b>journeys_completed</b></td>
                     
                     
-                      <td class="">123.00</td>
+                      <td class="">124.00</td>
                       
                   </tr>
                   
@@ -888,7 +978,7 @@
                   <i class="fas fa-eye icon"></i>
                   <div class="stat-row">
                     <span class="stat-label">Passed</span>
-                    <span class="stat-value">2460</span>
+                    <span class="stat-value">2480</span>
                   </div>
                   <div class="stat-row">
                     <span class="stat-label">Failed</span>
@@ -903,11 +993,11 @@
                   <i class="fas fa-redo icon"></i>
                   <div class="stat-row">
                     <span class="stat-label">Total</span>
-                    <span class="stat-value">123</span>
+                    <span class="stat-value">124</span>
                   </div>
                   <div class="stat-row">
                     <span class="stat-label">Rate</span>
-                    <span class="stat-value">1.09/s</span>
+                    <span class="stat-value">1.10/s</span>
                   </div>
                 </div>
               
@@ -931,14 +1021,14 @@
                 <div class="stat-row">
                   <span class="stat-label">Total</span>
                   <span class="stat-value">
-                    1230
+                    1240
                     
                   </span>
                 </div>
                 <div class="stat-row">
                   <span class="stat-label">Rate</span>
                   <span class="stat-value">
-                    10.87/s
+                    11.03/s
                     
                   </span>
                 </div>
@@ -949,7 +1039,7 @@
                 <i class="fas fa-cloud-download-alt icon"></i>
                 <div class="stat-row">
                   <span class="stat-label">Total</span>
-                  <span class="stat-value">0.35 MB</span>
+                  <span class="stat-value">0.36 MB</span>
                 </div>
                 <div class="stat-row">
                   <span class="stat-label">Rate</span>
@@ -996,14 +1086,14 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">register: status 201</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">register: returns username</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1032,14 +1122,14 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">login: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">login: returns token</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1068,28 +1158,28 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">doughs: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">doughs: not empty</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">tools: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">tools: not empty</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1118,28 +1208,28 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza: has id</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza: respects calorie limit</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza: respects vegetarian</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1168,14 +1258,14 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza details: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">pizza details: same id</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1204,14 +1294,14 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">rate: status 201</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">rate: stars saved</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1240,14 +1330,14 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">ratings: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
                       
                         <tr class="checkDetails">
                           <td width="50%">ratings: contains new rating</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1276,7 +1366,7 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">delete ratings: status 204</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>
@@ -1305,7 +1395,7 @@
                       
                         <tr class="checkDetails">
                           <td width="50%">logout: status 200</td>
-                          <td class="good">123</td>
+                          <td class="good">124</td>
                           <td class="">0</td>
                           <td class="">100.00</td>
                         </tr>

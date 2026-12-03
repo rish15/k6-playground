@@ -10,9 +10,9 @@ config/
   env.js            BASE_URL, think time (override with -e)
   profiles.js       load profiles: smoke, load, stress, spike, constant-rate
 lib/
-  api.js            one function per REST endpoint (URLs, headers, request names in one place)
+  api.js            ENDPOINTS list (method + path) and one function per REST endpoint
   utils.js          think time, unique test users, safe JSON parsing
-  summary.js        handleSummary(): writes HTML, JSON and JUnit reports
+  summary.js        handleSummary(): writes HTML (with an API Endpoints tab), JSON and JUnit reports
   vendor/           HTML reporter + text/JUnit summary libs, vendored so reports work offline
 tests/
   01-basics.js      k6 basics in one commented file: lifecycle, checks, thresholds
@@ -72,7 +72,7 @@ If a step fails, the rest of **that** journey is skipped, because later steps de
 | **Checks** | Assertions that are counted rather than stopping the test, reported as a pass rate | both tests |
 | **Thresholds** | Pass/fail SLOs. If any breaches, k6 exits with code **99** and CI fails | both tests |
 | **Groups** | Name steps of a journey; k6 reports `group_duration` per step | `user-journey.js` |
-| **Tags** (`name`) | Merge `/api/pizza/1`, `/api/pizza/2`, ... into one endpoint in reports, and allow per-endpoint thresholds | `lib/api.js` |
+| **Tags** (`name`, `method`) | `name` = path template, so `/api/pizza/1`, `/api/pizza/2`, ... are merged into one endpoint `GET /api/pizza/{id}`. Enables per-endpoint thresholds and the endpoints table | `lib/api.js` |
 | **Scenarios / executors** | How load is shaped (fixed VUs, ramping, fixed arrival rate) | `config/profiles.js` |
 | **Custom metrics** | `Trend`, `Counter`, `Rate`, `Gauge` for business-level numbers | `journey_*`, `pizza_calories` |
 | **Think time** | `sleep()` between steps so VUs behave like people | `lib/utils.js` |
@@ -83,7 +83,8 @@ Thresholds defined in `user-journey.js`:
 ```js
 http_req_failed: ['rate<0.01'],                                   // <1% errors
 http_req_duration: ['p(95)<500'],                                 // all requests
-'http_req_duration{name:POST /api/users/token/login}': ['p(95)<300'], // one endpoint
+[endpointMetric('http_req_duration', ENDPOINTS.login)]: ['p(95)<300'], // one endpoint
+// = 'http_req_duration{method:POST,name:/api/users/token/login}'
 'group_duration{group:::04 Get a pizza recommendation}': ['p(95)<1000'], // one journey step
 journey_success: ['rate>0.99'],                                   // whole journeys
 ```
@@ -94,10 +95,25 @@ Every run writes these to `reports/`:
 
 | File | What |
 |---|---|
-| `<test>.html` | Standalone HTML report: totals, per-metric percentiles with threshold colouring, checks and groups tabs |
-| `<test>.json` | Raw summary data (for your own tooling or comparing runs) |
+| `<test>.html` | Standalone HTML report. Tabs: **API Endpoints** (see below), detailed metrics, run details, checks and groups |
+| `<test>.json` | Raw summary data plus an `endpoints` array (for your own tooling or comparing runs) |
 | `<test>.junit.xml` | Thresholds as JUnit test cases (CI test tabs: GitHub, Jenkins, GitLab) |
 | console | Text summary with checks per group |
+
+### API Endpoints tab
+
+The first tab of the HTML report lists **every endpoint as method + path**: request count, failures, response time percentiles, and the result of any per-endpoint SLO.
+
+![API Endpoints tab](docs/images/html-report-endpoints.png)
+
+How it works (`lib/summary.js`): k6 only includes per-tag numbers in the summary when a threshold exists for that tag. So `withEndpointMetrics(ENDPOINTS, thresholds)` adds always-passing "tracking" thresholds for each endpoint in `lib/api.js`. `handleSummary` reads the numbers into the table, then removes the tracking thresholds so the console, JUnit and other tabs only show your real SLOs.
+
+To change what's shown:
+- **Endpoints and paths:** edit `ENDPOINTS` in `lib/api.js`. Path placeholders such as `{id}` keep IDs grouped into one row.
+- **Columns:** edit `stats` in `endpointsTab()` in `lib/summary.js` (also adjust `summaryTrendStats` in the test's options, because that controls which percentiles k6 calculates).
+- **Look:** the `<style>` block in `endpointsTab()`.
+
+### Web dashboard
 
 k6 also has a **built-in web dashboard** that shows graphs over time:
 
@@ -107,12 +123,11 @@ K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=reports/dashboard.html k6 run -e P
 
 While the test runs, open http://localhost:5665 for live graphs. When it finishes, the dashboard is saved as a single HTML file.
 
-Examples from a real load run (10 VUs, ~2 min: **123 journeys, 1,230 requests, 0 failures, all thresholds passed**):
+Examples from a real load run (10 VUs, ~2 min: **124 journeys, 1,240 requests, 0 failures, all thresholds passed**):
 
 - [`docs/sample-reports/user-journey-load.html`](docs/sample-reports/user-journey-load.html)
 - [`docs/sample-reports/user-journey-load-dashboard.html`](docs/sample-reports/user-journey-load-dashboard.html)
 
-![HTML report](docs/images/html-report.png)
 ![Web dashboard](docs/images/web-dashboard.png)
 
 Other outputs to look at next: `--out json=...`, `--out csv=...`, Prometheus remote write / InfluxDB + Grafana, or Grafana Cloud k6 (`k6 cloud run`).
@@ -123,7 +138,7 @@ Other outputs to look at next: `--out json=...`, `--out csv=...`, Prometheus rem
 
 ## Adapting this to your own API
 
-1. Replace `lib/api.js` with your endpoints. Keep one function per endpoint and a stable `name` tag.
+1. Replace `ENDPOINTS` and the functions in `lib/api.js` with your API. The report's endpoints table follows automatically.
 2. Write the journey as `group`s in a new `tests/*.js`, and pass IDs and tokens from step to step.
 3. Set thresholds from your real SLOs.
 4. Run it as a smoke test first, then `load`, then `stress`.
