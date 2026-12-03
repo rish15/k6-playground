@@ -12,11 +12,13 @@ config/
 lib/
   api.js            ENDPOINTS list (method + path) and one function per REST endpoint
   utils.js          think time, unique test users, safe JSON parsing
+  cleanup.js        Cleanup stack: register an undo per created resource, run them at the end
   summary.js        handleSummary(): writes HTML (with an API Endpoints tab), JSON and JUnit reports
   vendor/           HTML reporter + text/JUnit summary libs, vendored so reports work offline
 tests/
   01-basics.js      k6 basics in one commented file: lifecycle, checks, thresholds
-  user-journey.js   full customer journey, 9 steps, with custom metrics and SLOs
+  user-journey.js   full customer journey (8 steps + cleanup), with custom metrics and SLOs
+  02-setup-teardown.js  shared test data created in setup(), deleted in teardown()
 docs/
   sample-reports/   example reports from a real load run (open them in a browser)
 .github/workflows/k6.yml   runs the journey in CI and uploads the reports
@@ -55,12 +57,54 @@ Each iteration is a **new customer** going through the whole flow. Data from one
 | 3 | Browse catalog | `GET /api/doughs`, `GET /api/tools` | 200, non-empty |
 | 4 | Get a pizza recommendation | `POST /api/pizza` | 200, respects calorie / vegetarian preferences → **pizza id** |
 | 5 | View pizza details | `GET /api/pizza/{id}` | 200, same id |
-| 6 | Rate pizza | `POST /api/ratings` | 201, stars saved |
-| 7 | Review my ratings | `GET /api/ratings` | new rating is in the list |
-| 8 | Clean up | `DELETE /api/ratings` | 204 |
-| 9 | Logout | `POST /api/users/token/logout` | 200 |
+| 6 | Rate pizza | `POST /api/ratings` | 201, stars saved → **rating id**, registers "delete rating" cleanup |
+| 7 | Update rating | `PUT /api/ratings/{id}` | 200, stars changed |
+| 8 | Review my ratings | `GET /api/ratings` | updated rating is in the list |
+| 99 | Cleanup (always runs) | `DELETE /api/ratings/{id}`, `POST /api/users/token/logout` | 204 / 200 |
 
-If a step fails, the rest of **that** journey is skipped, because later steps depend on it. The test keeps running and the failure is counted in `journey_success`.
+If a step fails, the rest of **that** journey is skipped, because later steps depend on it. The test keeps running and the failure is counted in `journey_success`. Cleanup still runs.
+
+## Cleaning up test data
+
+Two patterns, depending on who creates the data:
+
+**Data created during a journey** (`tests/user-journey.js`, `lib/cleanup.js`): register an undo **right after** the resource is created, and run them all in `finally`:
+
+```js
+const cleanup = new Cleanup();
+try {
+  const id = json(api.ratePizza(token, pizzaId, 5), 'id');
+  cleanup.add('delete rating', () => api.deleteRating(token, id), { context: `id=${id}` });
+  // ...more steps that might fail...
+} finally {
+  cleanup.run(); // reverse order: last created, first deleted
+}
+```
+
+- Cleanup runs even if a step failed.
+- One failing cleanup doesn't stop the others, and its ID is logged.
+- 404 counts as success, because the resource is gone either way.
+- Every action is recorded in the `cleanup_success` metric. With the threshold `cleanup_success: ['rate==1']`, leftover data fails the run (exit code 99).
+- Register the undo **before** checks that could fail; otherwise a failed check skips the registration and the resource leaks.
+
+**Shared fixtures for all VUs** (`tests/02-setup-teardown.js`): create them in `setup()`, return their IDs, and delete them in `teardown(data)`.
+
+- **VUs don't share memory.** IDs pushed to a global array in `default()` are *not* visible in `teardown()`. Only `setup()`'s return value is passed along.
+- `teardown()` does **not** run if `setup()` throws, so `setup()` rolls back its own partial work.
+- `teardown()` runs after a normal finish, after `abortOnFail`, and after a single Ctrl+C. It doesn't run if k6 is killed with a second Ctrl+C. Use `--no-teardown` to keep the data for debugging.
+- If k6 is killed, nothing runs. As a safety net, give test data a recognisable prefix (e.g. `k6_`) so a separate script can sweep it.
+
+QuickPizza has no "delete user" endpoint, so test users remain. With your own API, register a "delete user" cleanup right after registration.
+
+## How many API calls happened?
+
+k6 counts every request in the built-in `http_reqs` metric. That includes `setup()`, `teardown()` and cleanup calls, and failed requests (`http_req_failed` says how many of them failed).
+
+- **Console:** `http_reqs` (total and per second) and `iterations` (completed journeys).
+- **HTML report:** the *Total requests* card, plus the *Requests* column per endpoint in the **API Endpoints** tab.
+- **JSON:** `jq '.metrics.http_reqs.values.count' reports/<test>.json`, or per endpoint `jq '.endpoints[] | {method, path, count}' reports/<test>.json`.
+
+Sanity check: one journey makes 11 calls, so `http_reqs` ≈ `iterations × 11`.
 
 ## k6 concepts used (cheat sheet)
 

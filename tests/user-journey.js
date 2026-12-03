@@ -7,10 +7,15 @@
 //   3. Browse catalog    GET  /api/doughs, GET /api/tools
 //   4. Get a pizza       POST /api/pizza                    -> pizza id (data passed to next step)
 //   5. View the pizza    GET  /api/pizza/{id}
-//   6. Rate it           POST /api/ratings
-//   7. Review ratings    GET  /api/ratings                  -> verify the rating we just made is there
-//   8. Clean up          DELETE /api/ratings
-//   9. Logout            POST /api/users/token/logout
+//   6. Rate it           POST /api/ratings                  -> rating id (+ registers "delete rating" cleanup)
+//   7. Change my mind    PUT  /api/ratings/{id}
+//   8. Review ratings    GET  /api/ratings                  -> verify the updated rating is there
+//   -- Cleanup (always runs, even if a step failed; see lib/cleanup.js) --
+//      DELETE /api/ratings/{id}                             (undo step 6)
+//      POST   /api/users/token/logout                       (undo step 2)
+//
+// Note: QuickPizza has no "delete user" endpoint, so test users stay. With your own API,
+// register a "delete user" cleanup right after step 1.
 //
 // Run:
 //   k6 run tests/user-journey.js                         (smoke: 1 user, 1 journey)
@@ -20,6 +25,7 @@ import { Trend, Counter, Rate } from 'k6/metrics';
 import * as api from '../lib/api.js';
 import { think, uniqueUsername, json, randomItem } from '../lib/utils.js';
 import { scenarioFor } from '../config/profiles.js';
+import { Cleanup } from '../lib/cleanup.js';
 import { buildSummary, withEndpointMetrics, endpointMetric } from '../lib/summary.js';
 
 const PROFILE = __ENV.PROFILE || 'smoke';
@@ -52,6 +58,9 @@ export const options = {
     // Journey-level SLOs from the custom metrics
     journey_success: ['rate>0.99'],
     journey_duration: ['p(95)<15000'],
+
+    // Every cleanup action must succeed, otherwise test data was left behind.
+    cleanup_success: ['rate==1'],
   }),
 
   // Extra columns in the summary
@@ -72,9 +81,10 @@ export default function () {
   let token;
   let pizzaId;
   let ok = true;
+  const cleanup = new Cleanup();
 
   // A failed step aborts the rest of THIS journey (later steps depend on it),
-  // but the test keeps running other iterations.
+  // but the test keeps running other iterations. `finally` runs the cleanup either way.
   try {
     group('01 Register', () => {
       const res = api.registerUser(username, password);
@@ -92,6 +102,7 @@ export default function () {
         'login: returns token': (r) => typeof json(r, 'token') === 'string',
       });
       token = json(res, 'token'); // correlation: reuse the token in every later request
+      cleanup.add('logout', () => api.logout(token));
     });
     think();
 
@@ -130,33 +141,41 @@ export default function () {
     const stars = 1 + Math.floor(Math.random() * 5);
     group('06 Rate pizza', () => {
       const res = api.ratePizza(token, pizzaId, stars);
+      // Register the undo as soon as the resource exists, BEFORE further checks can fail.
+      ratingId = json(res, 'id');
+      if (ratingId !== undefined) {
+        cleanup.add('delete rating', () => api.deleteRating(token, ratingId), { context: `id=${ratingId}` });
+      }
       must(res, {
         'rate: status 201': (r) => r.status === 201,
         'rate: stars saved': (r) => json(r, 'stars') === stars,
       });
-      ratingId = json(res, 'id');
     });
     think();
 
-    group('07 Review my ratings', () => {
-      const res = api.listRatings(token);
+    const newStars = (stars % 5) + 1; // always different from the original
+    group('07 Update rating', () => {
+      const res = api.updateRating(token, ratingId, newStars);
       must(res, {
-        'ratings: status 200': (r) => r.status === 200,
-        'ratings: contains new rating': (r) => (json(r, 'ratings') || []).some((x) => x.id === ratingId && x.pizza_id === pizzaId),
+        'update rating: status 200': (r) => r.status === 200,
+        'update rating: stars changed': (r) => json(r, 'stars') === newStars,
       });
     });
     think();
 
-    group('08 Clean up ratings', () => {
-      must(api.deleteAllRatings(token), { 'delete ratings: status 204': (r) => r.status === 204 });
-    });
-
-    group('09 Logout', () => {
-      must(api.logout(token), { 'logout: status 200': (r) => r.status === 200 });
+    group('08 Review my ratings', () => {
+      const res = api.listRatings(token);
+      must(res, {
+        'ratings: status 200': (r) => r.status === 200,
+        'ratings: contains updated rating': (r) =>
+          (json(r, 'ratings') || []).some((x) => x.id === ratingId && x.pizza_id === pizzaId && x.stars === newStars),
+      });
     });
   } catch (e) {
     ok = false;
     console.warn(`[VU ${__VU}] journey aborted for ${username}: ${e.message}`);
+  } finally {
+    cleanup.run(); // delete rating, then logout (reverse order of creation)
   }
 
   journeySuccess.add(ok);
