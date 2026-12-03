@@ -1,0 +1,173 @@
+// End-to-end user journey against the QuickPizza REST API.
+//
+// Each iteration = one brand-new customer going through the whole flow:
+//
+//   1. Register          POST /api/users
+//   2. Login             POST /api/users/token/login        -> token, used by every later call
+//   3. Browse catalog    GET  /api/doughs, GET /api/tools
+//   4. Get a pizza       POST /api/pizza                    -> pizza id (data passed to next step)
+//   5. View the pizza    GET  /api/pizza/{id}
+//   6. Rate it           POST /api/ratings
+//   7. Review ratings    GET  /api/ratings                  -> verify the rating we just made is there
+//   8. Clean up          DELETE /api/ratings
+//   9. Logout            POST /api/users/token/logout
+//
+// Run:
+//   k6 run tests/user-journey.js                         (smoke: 1 user, 1 journey)
+//   k6 run -e PROFILE=load tests/user-journey.js         (see config/profiles.js)
+import { group, check, fail } from 'k6';
+import { Trend, Counter, Rate } from 'k6/metrics';
+import * as api from '../lib/api.js';
+import { think, uniqueUsername, json, randomItem } from '../lib/utils.js';
+import { scenarioFor } from '../config/profiles.js';
+import { buildSummary } from '../lib/summary.js';
+
+const PROFILE = __ENV.PROFILE || 'smoke';
+
+// ---- custom metrics (show up in the report next to the built-in ones) -------
+const journeyDuration = new Trend('journey_duration', true); // whole flow, ms
+const journeysCompleted = new Counter('journeys_completed');
+const journeySuccess = new Rate('journey_success');           // % of journeys that got to the end
+const pizzaCalories = new Trend('pizza_calories');            // business metric example
+
+export const options = {
+  scenarios: scenarioFor(PROFILE),
+
+  thresholds: {
+    // Global SLOs
+    http_req_failed: ['rate<0.01'],
+    http_req_duration: ['p(95)<500'],
+    checks: ['rate>0.99'],
+
+    // Per-endpoint SLOs, using the `name` tag set in lib/api.js
+    'http_req_duration{name:POST /api/users/token/login}': ['p(95)<300'],
+    'http_req_duration{name:POST /api/pizza}': ['p(95)<800'],
+
+    // Per-step SLOs: k6 tags every request with its group automatically ("::" = nesting)
+    'group_duration{group:::04 Get a pizza recommendation}': ['p(95)<1000'],
+
+    // Journey-level SLOs from the custom metrics
+    journey_success: ['rate>0.99'],
+    journey_duration: ['p(95)<15000'],
+  },
+
+  // Extra columns in the summary
+  summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
+};
+
+// Restrictions sent to the recommendation endpoint; a random one per journey.
+const PREFERENCES = [
+  { maxCaloriesPerSlice: 1000, mustBeVegetarian: false, excludedIngredients: [], excludedTools: [], maxNumberOfToppings: 5, minNumberOfToppings: 2 },
+  { maxCaloriesPerSlice: 800, mustBeVegetarian: true, excludedIngredients: ['Pepperoni'], excludedTools: [], maxNumberOfToppings: 4, minNumberOfToppings: 2 },
+  { maxCaloriesPerSlice: 1200, mustBeVegetarian: false, excludedIngredients: [], excludedTools: ['Knife'], maxNumberOfToppings: 6, minNumberOfToppings: 3 },
+];
+
+export default function () {
+  const start = Date.now();
+  const username = uniqueUsername();
+  const password = 'Sup3rSecret!';
+  let token;
+  let pizzaId;
+  let ok = true;
+
+  // A failed step aborts the rest of THIS journey (later steps depend on it),
+  // but the test keeps running other iterations.
+  try {
+    group('01 Register', () => {
+      const res = api.registerUser(username, password);
+      must(res, {
+        'register: status 201': (r) => r.status === 201,
+        'register: returns username': (r) => json(r, 'username') === username,
+      });
+    });
+    think();
+
+    group('02 Login', () => {
+      const res = api.login(username, password);
+      must(res, {
+        'login: status 200': (r) => r.status === 200,
+        'login: returns token': (r) => typeof json(r, 'token') === 'string',
+      });
+      token = json(res, 'token'); // correlation: reuse the token in every later request
+    });
+    think();
+
+    group('03 Browse catalog', () => {
+      const doughs = api.getDoughs(token);
+      const tools = api.getTools(token);
+      must(doughs, { 'doughs: status 200': (r) => r.status === 200, 'doughs: not empty': (r) => json(r, 'doughs').length > 0 });
+      must(tools, { 'tools: status 200': (r) => r.status === 200, 'tools: not empty': (r) => json(r, 'tools').length > 0 });
+    });
+    think();
+
+    group('04 Get a pizza recommendation', () => {
+      const prefs = randomItem(PREFERENCES);
+      const res = api.recommendPizza(token, prefs);
+      must(res, {
+        'pizza: status 200': (r) => r.status === 200,
+        'pizza: has id': (r) => Number.isInteger(json(r, 'pizza.id')),
+        'pizza: respects calorie limit': (r) => json(r, 'calories') <= prefs.maxCaloriesPerSlice,
+        'pizza: respects vegetarian': (r) => !prefs.mustBeVegetarian || json(r, 'vegetarian') === true,
+      });
+      pizzaId = json(res, 'pizza.id');
+      pizzaCalories.add(json(res, 'calories'));
+    });
+    think();
+
+    group('05 View pizza details', () => {
+      const res = api.getPizza(token, pizzaId);
+      must(res, {
+        'pizza details: status 200': (r) => r.status === 200,
+        'pizza details: same id': (r) => json(r, 'id') === pizzaId,
+      });
+    });
+    think();
+
+    let ratingId;
+    const stars = 1 + Math.floor(Math.random() * 5);
+    group('06 Rate pizza', () => {
+      const res = api.ratePizza(token, pizzaId, stars);
+      must(res, {
+        'rate: status 201': (r) => r.status === 201,
+        'rate: stars saved': (r) => json(r, 'stars') === stars,
+      });
+      ratingId = json(res, 'id');
+    });
+    think();
+
+    group('07 Review my ratings', () => {
+      const res = api.listRatings(token);
+      must(res, {
+        'ratings: status 200': (r) => r.status === 200,
+        'ratings: contains new rating': (r) => (json(r, 'ratings') || []).some((x) => x.id === ratingId && x.pizza_id === pizzaId),
+      });
+    });
+    think();
+
+    group('08 Clean up ratings', () => {
+      must(api.deleteAllRatings(token), { 'delete ratings: status 204': (r) => r.status === 204 });
+    });
+
+    group('09 Logout', () => {
+      must(api.logout(token), { 'logout: status 200': (r) => r.status === 200 });
+    });
+  } catch (e) {
+    ok = false;
+    console.warn(`[VU ${__VU}] journey aborted for ${username}: ${e.message}`);
+  }
+
+  journeySuccess.add(ok);
+  if (ok) {
+    journeysCompleted.add(1);
+    journeyDuration.add(Date.now() - start);
+  }
+}
+
+// check() + stop the journey if anything failed.
+function must(res, checks) {
+  if (!check(res, checks)) {
+    fail(`${res.request.method} ${res.url} -> ${res.status} ${String(res.body).slice(0, 200)}`);
+  }
+}
+
+export const handleSummary = buildSummary(`user-journey-${PROFILE}`);

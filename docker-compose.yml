@@ -1,0 +1,7 @@
+# Runs Grafana's QuickPizza demo app locally (the API the tests target).
+#   docker compose up -d   ->  http://localhost:3333
+services:
+  quickpizza:
+    image: ghcr.io/grafana/quickpizza-local:latest
+    ports:
+      - "3333:3333"

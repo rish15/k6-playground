@@ -1,0 +1,42 @@
+name: k6 performance tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Load profile (smoke, load, stress, spike, constant-rate)
+        default: smoke
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    services:
+      quickpizza:
+        image: ghcr.io/grafana/quickpizza-local:latest
+        ports:
+          - 3333:3333
+    env:
+      BASE_URL: http://localhost:3333
+      PROFILE: ${{ github.event.inputs.profile || 'smoke' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Wait for API
+        run: for i in $(seq 1 30); do curl -sf $BASE_URL/ready && exit 0; sleep 2; done; exit 1
+
+      - name: User journey (${{ env.PROFILE }})
+        env:
+          K6_WEB_DASHBOARD: "true"
+          K6_WEB_DASHBOARD_PORT: "-1"
+          K6_WEB_DASHBOARD_EXPORT: reports/user-journey-${{ env.PROFILE }}-dashboard.html
+        run: k6 run -e BASE_URL=$BASE_URL -e PROFILE=$PROFILE tests/user-journey.js
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-reports
+          path: reports/
