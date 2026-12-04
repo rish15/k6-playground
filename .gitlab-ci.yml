@@ -1,0 +1,85 @@
+# k6 load tests on GitLab CI.
+#
+# Two targets, as two jobs:
+#   k6:local     runner ──> QuickPizza started as a CI service next to the job (http://quickpizza:3333)
+#   k6:external  runner ──network──> $K6_BASE_URL ──> your server
+#
+# Configure in Settings → CI/CD → Variables (project variables override the defaults below):
+#   K6_BASE_URL    URL of the environment to test (staging). Default: the public QuickPizza demo.
+#   K6_API_TOKEN   credentials, if your API needs them. Mark it Masked (and Protected), never commit it.
+#                  The script reads it as __ENV.K6_API_TOKEN.
+#
+# Load level: set PROFILE (smoke | load | stress | spike | constant-rate)
+#   - Run pipeline (Build → Pipelines → Run pipeline) with PROFILE=load, or
+#   - a pipeline schedule (Build → Pipeline schedules) e.g. nightly with PROFILE=load.
+#
+# Runners: GitLab-hosted runners work for small loads. For an internal API or heavy load, register a
+# runner on your own machine and pin these jobs to it with `tags:` (see the commented line below).
+# Jobs on your own runners use no GitLab compute minutes.
+
+variables:
+  PROFILE: smoke
+  K6_BASE_URL: https://quickpizza.grafana.com
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - performance
+
+.k6:
+  stage: performance
+  image:
+    name: grafana/k6:1.4.2
+    entrypoint: [""]
+  # tags: [k6-load]        # run on your own runner (needed for internal APIs / heavy load)
+  timeout: 2h
+  interruptible: true
+  variables:
+    NO_COLOR: "1"
+    K6_WEB_DASHBOARD: "true"
+    K6_WEB_DASHBOARD_PORT: "-1"
+    K6_WEB_DASHBOARD_EXPORT: reports/user-journey-$PROFILE-dashboard.html
+  script:
+    - echo "Target $BASE_URL, profile $PROFILE"
+    - |
+      case "$BASE_URL" in
+        *quickpizza.grafana.com*)
+          if [ "$PROFILE" != "smoke" ]; then
+            echo "quickpizza.grafana.com is shared: only the smoke profile is allowed. Use k6:local for load tests."
+            exit 1
+          fi;;
+      esac
+    - |
+      for i in $(seq 1 30); do
+        wget -q -O /dev/null "$BASE_URL/ready" && echo "API is up" && break
+        [ "$i" = 30 ] && echo "API at $BASE_URL did not become ready" && exit 1
+        sleep 2
+      done
+    - mkdir -p reports
+    # A breached threshold makes k6 exit with code 99, which fails the job.
+    - k6 run -e BASE_URL="$BASE_URL" -e PROFILE="$PROFILE" tests/user-journey.js
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/
+    reports:
+      junit: reports/*.junit.xml   # thresholds show in the merge request's test results
+
+k6:local:
+  extends: .k6
+  services:
+    - name: ghcr.io/grafana/quickpizza-local:latest
+      alias: quickpizza
+  variables:
+    BASE_URL: http://quickpizza:3333
+
+k6:external:
+  extends: .k6
+  variables:
+    BASE_URL: $K6_BASE_URL

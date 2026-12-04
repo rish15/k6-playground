@@ -21,7 +21,8 @@ tests/
   02-setup-teardown.js  shared test data created in setup(), deleted in teardown()
 docs/
   sample-reports/   example reports from a real load run (open them in a browser)
-.github/workflows/k6.yml   runs the journey in CI and uploads the reports
+.github/workflows/k6.yml   GitHub Actions: runs the journey in CI and uploads the reports
+.gitlab-ci.yml             GitLab CI: the same, with local and external targets
 ```
 
 ## Quick start
@@ -209,6 +210,16 @@ The script reads the URL through `-e BASE_URL=...`, so the test code doesn't cha
 - `reports/` (HTML report, web dashboard, JSON, JUnit) as a downloadable artifact.
 
 Load tests in CI: run `load`/`stress` by hand (or on a schedule) against `local` or your own staging, not on every push.
+
+### GitLab CI
+
+`.gitlab-ci.yml` does the same with two jobs, `k6:local` (QuickPizza as a CI `services:` container) and `k6:external`.
+
+- **URL / credentials:** Settings → CI/CD → Variables: `K6_BASE_URL`, plus `K6_API_TOKEN` marked *Masked*. Project variables override the defaults in the file.
+- **Load level:** set `PROFILE` when you click **Run pipeline**, or in a **pipeline schedule** (e.g. nightly `PROFILE=load`).
+- **Runners:** GitLab-hosted runners use compute minutes. For an internal API or heavy load, register a runner on your own machine and uncomment `tags:`. Jobs on your own runners use no compute minutes.
+- **Merge requests:** the JUnit report shows threshold results in the MR's test results; `reports/` is kept as job artifacts for 30 days.
+- Runs in the official `grafana/k6` image. The job script was tested in that image locally; the pipeline itself hasn't run on GitLab yet.
 
 ## Adapting this to your own API
 
